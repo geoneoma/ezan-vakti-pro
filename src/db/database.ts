@@ -52,10 +52,33 @@ async function seedDefaults(db: SQLite.SQLiteDatabase): Promise<void> {
     kerahat_enabled: '1',
     kerahat_minutes: '45',
     minute_offset: '0',
+    ongoing_notification_enabled: '0',
+    flip_to_silence_enabled: '1',
   };
 
   for (const [k, v] of Object.entries(defaults)) {
     await db.runAsync(`INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, ?)`, [k, v]);
+  }
+
+  // 5. Seed classic dhikr items on first launch
+  const dhikrRow = await db.getFirstAsync<{ cnt: number }>('SELECT COUNT(*) as cnt FROM dhikr_items');
+  if (!dhikrRow || dhikrRow.cnt === 0) {
+    const defaultDhikrs: { title: string; arabic: string; target: number }[] = [
+      { title: 'Sübhanallah', arabic: 'سُبْحَانَ اللّٰهِ', target: 33 },
+      { title: 'Elhamdülillah', arabic: 'اَلْحَمْدُ لِلّٰهِ', target: 33 },
+      { title: 'Allahu Ekber', arabic: 'اَللّٰهُ اَكْبَرُ', target: 33 },
+      { title: 'Lâ ilâhe illallah', arabic: 'لَا إِلٰهَ إِلَّا اللّٰهُ', target: 100 },
+      { title: 'Salavat-ı Şerife', arabic: 'اَللّٰهُمَّ صَلِّ عَلٰى مُحَمَّدٍ', target: 100 },
+      { title: 'Estağfirullah', arabic: 'أَسْتَغْفِرُ اللّٰهَ الْعَظِيمَ', target: 100 },
+    ];
+    for (let i = 0; i < defaultDhikrs.length; i++) {
+      const item = defaultDhikrs[i];
+      await db.runAsync(
+        `INSERT INTO dhikr_items (title, arabic_text, target_count, current_count, total_completed, sort_order)
+         VALUES (?, ?, ?, 0, 0, ?)`,
+        [item.title, item.arabic, item.target, i + 1]
+      );
+    }
   }
 
   // Ensure at least one location is marked active

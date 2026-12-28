@@ -17,6 +17,7 @@ import {
   buildDateAtTime,
   computeOfflineDay,
   formatDateISO,
+  getPrayerState,
   pad2,
 } from '../utils/prayerMath';
 
@@ -27,7 +28,10 @@ export const NOTIFICATION_CHANNELS = {
   SILENT: 'ezan_vakit_silent',
   CUSTOM: 'ezan_vakit_custom',
   PRE_ALERT: 'ezan_on_hatirlatma',
+  ONGOING: 'surekli_vakit_paneli',
 } as const;
+
+export const ONGOING_NOTIFICATION_ID = 'ezan_ongoing_panel';
 
 export function getChannelIdForSound(soundType: SoundType): string {
   switch (soundType) {
@@ -153,6 +157,62 @@ export async function ensureNotificationChannels(): Promise<void> {
       contentType: Notifications.AndroidAudioContentType.SONIFICATION,
     },
   });
+
+  await Notifications.setNotificationChannelAsync(NOTIFICATION_CHANNELS.ONGOING, {
+    name: 'Sürekli Vakit Paneli',
+    description: 'Bildirim çubuğunda sessiz 6 vakit özeti ve sıradaki vakti gösterir.',
+    importance: Notifications.AndroidImportance.LOW,
+    sound: null,
+    enableVibrate: false,
+    showBadge: false,
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+  });
+}
+
+export async function syncOngoingNotification(
+  enabled: boolean,
+  location: LocationItem | null,
+  todayTimes: PrayerDayRecord | null,
+  tomorrowTimes: PrayerDayRecord | null,
+  minuteOffset = 0
+): Promise<void> {
+  if (Platform.OS === 'web') return;
+
+  try {
+    if (!enabled || !location || !todayTimes || !tomorrowTimes) {
+      await Notifications.dismissNotificationAsync(ONGOING_NOTIFICATION_ID);
+      return;
+    }
+
+    await ensureNotificationChannels();
+    const granted = await getNotificationPermissionStatus();
+    if (!granted) return;
+
+    const state = getPrayerState(todayTimes, tomorrowTimes, new Date(), 45, minuteOffset);
+    const t = state.adjustedTimes;
+    const locLabel = `${location.name}${location.district ? `/${location.district}` : ''}`;
+
+    const summary = `İms ${t.imsak} • Gün ${t.gunes} • Öğl ${t.ogle} • İkn ${t.ikindi} • Akş ${t.aksam} • Yat ${t.yatsi}`;
+
+    await Notifications.scheduleNotificationAsync({
+      identifier: ONGOING_NOTIFICATION_ID,
+      content: {
+        title: `Sıradaki: ${state.nextLabel} ${state.nextTime}  •  ${locLabel}`,
+        body: summary,
+        sound: false,
+        color: '#D4A853',
+        sticky: true,
+        autoDismiss: false,
+        priority: Notifications.AndroidNotificationPriority.LOW,
+        data: { type: 'ongoing_panel' },
+      },
+      trigger: {
+        channelId: NOTIFICATION_CHANNELS.ONGOING,
+      },
+    });
+  } catch {
+    // Ignore errors when ongoing panel cannot be updated
+  }
 }
 
 export async function getNotificationPermissionStatus(): Promise<boolean> {
@@ -369,6 +429,17 @@ export async function openChannelSoundSettings(
       extra: {
         'android.provider.extra.APP_PACKAGE': getAndroidPackageName(),
       },
+    });
+  }
+}
+
+export async function openDndPolicySettings(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  try {
+    await IntentLauncher.startActivityAsync('android.settings.NOTIFICATION_POLICY_ACCESS_SETTINGS');
+  } catch {
+    await IntentLauncher.startActivityAsync('android.settings.APPLICATION_DETAILS_SETTINGS', {
+      data: `package:${getAndroidPackageName()}`,
     });
   }
 }

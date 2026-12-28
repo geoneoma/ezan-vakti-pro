@@ -51,7 +51,65 @@ export interface AppSettings {
   kerahat_enabled: boolean;
   kerahat_minutes: number;
   minute_offset: number;
+  ongoing_notification_enabled: boolean;
+  flip_to_silence_enabled: boolean;
 }
+
+export type KazaPrayerKey = 'sabah' | 'ogle' | 'ikindi' | 'aksam' | 'yatsi' | 'vitir';
+
+export type DailyPrayerKey = 'sabah' | 'ogle' | 'ikindi' | 'aksam' | 'yatsi';
+
+export interface DhikrItem {
+  id: number;
+  title: string;
+  arabic_text: string | null;
+  target_count: number;
+  current_count: number;
+  total_completed: number;
+  sort_order: number;
+}
+
+export interface KazaCounter {
+  prayer_key: KazaPrayerKey;
+  remaining_count: number;
+  completed_count: number;
+  updated_at: number;
+}
+
+export interface DailyPrayerLog {
+  date_iso: string;
+  sabah: number;
+  ogle: number;
+  ikindi: number;
+  aksam: number;
+  yatsi: number;
+}
+
+export const KAZA_ORDER: KazaPrayerKey[] = [
+  'sabah',
+  'ogle',
+  'ikindi',
+  'aksam',
+  'yatsi',
+  'vitir',
+];
+
+export const DAILY_ORDER: DailyPrayerKey[] = [
+  'sabah',
+  'ogle',
+  'ikindi',
+  'aksam',
+  'yatsi',
+];
+
+export const KAZA_LABELS: Record<KazaPrayerKey, string> = {
+  sabah: 'Sabah',
+  ogle: 'Öğle',
+  ikindi: 'İkindi',
+  aksam: 'Akşam',
+  yatsi: 'Yatsı',
+  vitir: 'Vitir',
+};
 
 export interface KerahatInfo {
   isActive: boolean;

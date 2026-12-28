@@ -2,6 +2,7 @@ import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
 import { PrayerKey, SoundType } from '../types/models';
+import { startFlipToSilenceWatcher, stopFlipToSilenceWatcher } from './flipToSilence';
 
 const BUNDLED_SOUNDS: Record<'ezan_chime' | 'soft_bell' | 'pre_alert', number> = {
   ezan_chime: require('../../assets/sounds/ezan_chime.wav'),
@@ -57,6 +58,7 @@ export async function pickCustomAudio(prayerKey: PrayerKey): Promise<PickedAudio
 }
 
 export function stopPreview(): void {
+  stopFlipToSilenceWatcher();
   if (activePlayer) {
     try {
       activePlayer.pause();
@@ -70,7 +72,9 @@ export function stopPreview(): void {
 
 export async function previewSound(
   soundType: SoundType | 'pre_alert',
-  customUri?: string | null
+  customUri?: string | null,
+  flipToSilenceEnabled = false,
+  onFlippedStop?: () => void
 ): Promise<boolean> {
   stopPreview();
 
@@ -95,6 +99,14 @@ export async function previewSound(
 
     activePlayer = player;
     player.play();
+
+    if (flipToSilenceEnabled) {
+      startFlipToSilenceWatcher(() => {
+        stopPreview();
+        onFlippedStop?.();
+      });
+    }
+
     return true;
   } catch {
     stopPreview();

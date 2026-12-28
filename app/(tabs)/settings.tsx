@@ -17,6 +17,7 @@ import {
   NOTIFICATION_CHANNELS,
   openBatteryOptimizationSettings,
   openChannelSoundSettings,
+  openDndPolicySettings,
   openExactAlarmSettings,
   sendTestNotification,
 } from '../../src/services/notificationEngine';
@@ -34,6 +35,7 @@ import {
 } from '../../src/types/models';
 
 const PRE_NOTIFY_OPTIONS: PreNotifyMinutes[] = [5, 15, 30, 45];
+const DND_OPTIONS = [15, 20, 30, 45];
 const KERAHAT_OPTIONS = [30, 45, 50];
 const SOUND_CHOICES: SoundType[] = ['ezan_chime', 'soft_bell', 'default', 'silent'];
 const THEME_OPTIONS: { key: ThemeModeSetting; label: string; desc: string }[] = [
@@ -71,7 +73,15 @@ export default function SettingsScreen() {
       setPlayingKey(null);
       return;
     }
-    const started = await previewSound(soundType, uri);
+    const started = await previewSound(
+      soundType,
+      uri,
+      settings.flip_to_silence_enabled,
+      () => {
+        setPlayingKey(null);
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      }
+    );
     if (started) {
       setPlayingKey(key);
       setTimeout(() => {
@@ -297,6 +307,50 @@ export default function SettingsScreen() {
               </Text>
             </Pressable>
           </View>
+
+          <View style={[styles.divider, { backgroundColor: palette.border }]} />
+
+          <View style={styles.settingRow}>
+            <View style={styles.rowLeft}>
+              <Ionicons name="albums-outline" size={20} color={palette.emerald} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>
+                  Sürekli Bildirim Çubuğu
+                </Text>
+                <Text style={[styles.rowSub, { color: palette.textSecondary }]}>
+                  Üst panelde sessiz 6 vakit özeti göster
+                </Text>
+              </View>
+            </View>
+            <Switch
+              value={settings.ongoing_notification_enabled}
+              onValueChange={(v) => updateSetting({ ongoing_notification_enabled: v })}
+              trackColor={{ false: palette.surfaceElevated, true: palette.emerald }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+
+          <View style={[styles.divider, { backgroundColor: palette.border }]} />
+
+          <View style={styles.settingRow}>
+            <View style={styles.rowLeft}>
+              <Ionicons name="phone-portrait-outline" size={20} color={palette.accent} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>
+                  Ters Çevirince Sustur
+                </Text>
+                <Text style={[styles.rowSub, { color: palette.textSecondary }]}>
+                  Ses çalarken telefonu yüzüstü çevirince durdur
+                </Text>
+              </View>
+            </View>
+            <Switch
+              value={settings.flip_to_silence_enabled}
+              onValueChange={(v) => updateSetting({ flip_to_silence_enabled: v })}
+              trackColor={{ false: palette.surfaceElevated, true: palette.emerald }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
         </View>
 
         {/* Per-Prayer Alarm Rules */}
@@ -490,6 +544,59 @@ export default function SettingsScreen() {
                         </Pressable>
                       </View>
                     ) : null}
+
+                    <View style={[styles.divider, { backgroundColor: palette.border, marginVertical: 10 }]} />
+
+                    <View style={styles.inlineSwitchRow}>
+                      <View>
+                        <Text style={[styles.ruleLabel, { color: palette.textPrimary }]}>
+                          Otomatik Sessize Al (DND)
+                        </Text>
+                        <Text style={[styles.rowSub, { color: palette.textMuted }]}>
+                          Namaz sırasında Rahatsız Etme modunu açar
+                        </Text>
+                      </View>
+                      <Switch
+                        value={rule.auto_dnd_enabled === 1}
+                        onValueChange={(v) =>
+                          updateAlarmRule(key, { auto_dnd_enabled: v ? 1 : 0 })
+                        }
+                        trackColor={{ false: palette.surfaceElevated, true: palette.emerald }}
+                        thumbColor="#FFFFFF"
+                      />
+                    </View>
+
+                    {rule.auto_dnd_enabled === 1 ? (
+                      <View style={styles.chipRow}>
+                        {DND_OPTIONS.map((mins) => {
+                          const selected = rule.auto_dnd_minutes === mins;
+                          return (
+                            <Pressable
+                              key={mins}
+                              onPress={() => updateAlarmRule(key, { auto_dnd_minutes: mins })}
+                              style={[
+                                styles.chip,
+                                {
+                                  backgroundColor: selected
+                                    ? palette.accentSoft
+                                    : palette.surfaceElevated,
+                                  borderColor: selected ? palette.accent : palette.border,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.chipText,
+                                  { color: selected ? palette.accent : palette.textSecondary },
+                                ]}
+                              >
+                                {mins} dk
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    ) : null}
                   </View>
                 ) : null}
               </View>
@@ -558,6 +665,43 @@ export default function SettingsScreen() {
             </View>
             <Ionicons name="open-outline" size={17} color={palette.textMuted} />
           </Pressable>
+
+          <View style={[styles.divider, { backgroundColor: palette.border }]} />
+
+          <Pressable onPress={openDndPolicySettings} style={styles.settingRow}>
+            <View style={styles.rowLeft}>
+              <Ionicons name="moon-outline" size={20} color={palette.emerald} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>
+                  Rahatsız Etme (DND) Erişim İzni
+                </Text>
+                <Text style={[styles.rowSub, { color: palette.textSecondary }]}>
+                  Otomatik sessize alma özelliği için izin verin
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="open-outline" size={17} color={palette.textMuted} />
+          </Pressable>
+        </View>
+
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: palette.surface, borderColor: palette.border, padding: 14 },
+          ]}
+        >
+          <View style={styles.rowLeft}>
+            <Ionicons name="grid-outline" size={20} color={palette.accent} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>
+                Ana Ekran Widget’ları (4x1 & 4x2)
+              </Text>
+              <Text style={[styles.rowSub, { color: palette.textSecondary, marginTop: 2 }]}>
+                Ana ekranda boş bir alana basılı tutun → Widget’lar → Ezan Vakti (4x1 kompakt veya
+                4x2 detaylı canlı geri sayımlı widget).
+              </Text>
+            </View>
+          </View>
         </View>
 
         {/* 3. Görünüm */}
@@ -634,7 +778,7 @@ export default function SettingsScreen() {
         </View>
 
         <Text style={[styles.versionText, { color: palette.textMuted }]}>
-          Ezan Vakti v1.0.0 • Reklamsız & Çevrimdışı • Faz 1
+          Ezan Vakti v1.1.0 • Reklamsız & Çevrimdışı • Faz 2
         </Text>
       </ScrollView>
 

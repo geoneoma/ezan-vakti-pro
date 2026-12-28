@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -22,6 +23,7 @@ import {
   SOUND_LABELS,
   SoundType,
 } from '../../src/types/models';
+import { getRamadanStatus } from '../../src/utils/hijriCalendar';
 import { formatTurkishDateLong, getPrayerState } from '../../src/utils/prayerMath';
 
 const PRAYER_ICONS: Record<PrayerKey, keyof typeof Ionicons.glyphMap> = {
@@ -61,6 +63,7 @@ export default function HomeScreen() {
   const refreshPrayerTimes = useAppStore((s) => s.refreshPrayerTimes);
   const updateAlarmRule = useAppStore((s) => s.updateAlarmRule);
   const requestPermissionsAndReschedule = useAppStore((s) => s.requestPermissionsAndReschedule);
+  const syncOngoingPanel = useAppStore((s) => s.syncOngoingPanel);
 
   const palette = useAppTheme(now);
 
@@ -70,6 +73,21 @@ export default function HomeScreen() {
     }, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        setNow(new Date());
+        syncOngoingPanel().catch(() => {});
+      }
+    });
+    return () => sub.remove();
+  }, [syncOngoingPanel]);
+
+  const ramadanStatus = useMemo(
+    () => getRamadanStatus(now, todayTimes, tomorrowTimes, settings.minute_offset),
+    [now, todayTimes, tomorrowTimes, settings.minute_offset]
+  );
 
   const prayerState = useMemo(() => {
     if (!todayTimes || !tomorrowTimes) return null;
@@ -270,6 +288,25 @@ export default function HomeScreen() {
                 </View>
               </View>
             ) : null}
+
+            {/* Ramadan Strip when inside Ramadan */}
+            {ramadanStatus.isRamadan && ramadanStatus.remainingFormatted ? (
+              <Pressable
+                onPress={() => router.push('/calendar')}
+                style={[
+                  styles.ramadanBanner,
+                  { backgroundColor: palette.emeraldSoft, borderColor: palette.emerald },
+                ]}
+              >
+                <Ionicons name="moon" size={16} color={palette.emerald} />
+                <Text style={[styles.ramadanText, { color: palette.emerald }]}>
+                  Ramazan {ramadanStatus.currentDayNumber}. Gün •{' '}
+                  {ramadanStatus.targetEvent === 'iftar' ? 'İftara' : 'Sahura'}{' '}
+                  {ramadanStatus.remainingFormatted}
+                </Text>
+                <Ionicons name="chevron-forward" size={15} color={palette.emerald} />
+              </Pressable>
+            ) : null}
           </View>
         ) : (
           <View
@@ -440,17 +477,17 @@ export default function HomeScreen() {
           </Pressable>
 
           <Pressable
-            onPress={() => router.push('/(tabs)/settings')}
+            onPress={() => router.push('/calendar')}
             style={[
               styles.quickCard,
               { backgroundColor: palette.surface, borderColor: palette.border },
             ]}
           >
             <View style={[styles.quickIcon, { backgroundColor: palette.emeraldSoft }]}>
-              <Ionicons name="alarm-outline" size={20} color={palette.emerald} />
+              <Ionicons name="moon-outline" size={20} color={palette.emerald} />
             </View>
-            <Text style={[styles.quickTitle, { color: palette.textPrimary }]}>Alarm Merkezi</Text>
-            <Text style={[styles.quickSub, { color: palette.textMuted }]}>Ses & pil ayarları</Text>
+            <Text style={[styles.quickTitle, { color: palette.textPrimary }]}>Dini Günler</Text>
+            <Text style={[styles.quickSub, { color: palette.textMuted }]}>Ramazan & Hicri</Text>
           </Pressable>
         </View>
 
@@ -627,6 +664,22 @@ const styles = StyleSheet.create({
     fontFamily: 'PlusJakartaSans_400Regular',
     fontSize: 11,
     marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  ramadanBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  ramadanText: {
+    flex: 1,
+    fontFamily: 'PlusJakartaSans_700Bold',
+    fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
   permCard: {

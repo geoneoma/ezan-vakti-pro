@@ -32,7 +32,8 @@
         "USE_EXACT_ALARM",
         "RECEIVE_BOOT_COMPLETED",
         "VIBRATE",
-        "WAKE_LOCK"
+        "WAKE_LOCK",
+        "ACCESS_NOTIFICATION_POLICY"
       ]
     },
     "plugins": [
@@ -66,7 +67,8 @@
           }
         }
       ],
-      "./plugins/withReleaseSigning"
+      "./plugins/withReleaseSigning",
+      "./plugins/withEzanNativeFeatures"
     ],
     "experiments": {
       "typedRoutes": false

@@ -62,6 +62,20 @@ export default function RootLayout() {
             },
           }}
         />
+        <Stack.Screen
+          name="calendar"
+          options={{
+            headerShown: true,
+            title: 'Ramazan & Dini Günler',
+            headerStyle: { backgroundColor: palette.surface },
+            headerTintColor: palette.textPrimary,
+            headerShadowVisible: false,
+            headerTitleStyle: {
+              fontFamily: 'PlusJakartaSans_700Bold',
+              fontSize: 17,
+            },
+          }}
+        />
       </Stack>
     </SafeAreaProvider>
   );

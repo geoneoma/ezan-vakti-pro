@@ -263,6 +263,8 @@ export async function getAppSettings(): Promise<AppSettings> {
     kerahat_enabled: dict.kerahat_enabled !== '0',
     kerahat_minutes: Number(dict.kerahat_minutes) || 45,
     minute_offset: Number(dict.minute_offset) || 0,
+    ongoing_notification_enabled: dict.ongoing_notification_enabled === '1',
+    flip_to_silence_enabled: dict.flip_to_silence_enabled !== '0',
   };
 }
 

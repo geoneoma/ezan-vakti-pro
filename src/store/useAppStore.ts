@@ -21,6 +21,7 @@ import {
   getNotificationPermissionStatus,
   requestNotificationPermission,
   rescheduleNext7Days,
+  syncOngoingNotification,
 } from '../services/notificationEngine';
 import {
   AlarmRule,
@@ -66,6 +67,7 @@ interface AppState {
   setThemeMode: (mode: ThemeModeSetting) => Promise<void>;
   requestPermissionsAndReschedule: () => Promise<boolean>;
   rescheduleAlarms: () => Promise<void>;
+  syncOngoingPanel: () => Promise<void>;
   loadMonthTimes: (year: number, month1Based: number) => Promise<PrayerDayRecord[]>;
   clearError: () => void;
 }
@@ -98,6 +100,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     kerahat_enabled: true,
     kerahat_minutes: 45,
     minute_offset: 0,
+    ongoing_notification_enabled: false,
+    flip_to_silence_enabled: true,
   },
   syncStatus: 'idle',
   lastError: null,
@@ -149,6 +153,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         } else {
           set({ syncStatus: 'online' });
           get().rescheduleAlarms().catch(() => {});
+          get().syncOngoingPanel().catch(() => {});
         }
       } else {
         set({ initialized: true });
@@ -305,9 +310,25 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (patch.minute_offset !== undefined) {
       writes.push(saveAppSetting('minute_offset', String(updated.minute_offset)));
     }
+    if (patch.ongoing_notification_enabled !== undefined) {
+      writes.push(
+        saveAppSetting(
+          'ongoing_notification_enabled',
+          updated.ongoing_notification_enabled ? '1' : '0'
+        )
+      );
+    }
+    if (patch.flip_to_silence_enabled !== undefined) {
+      writes.push(
+        saveAppSetting('flip_to_silence_enabled', updated.flip_to_silence_enabled ? '1' : '0')
+      );
+    }
     await Promise.all(writes);
     if (patch.minute_offset !== undefined) {
       await get().rescheduleAlarms();
+      await get().syncOngoingPanel();
+    } else if (patch.ongoing_notification_enabled !== undefined) {
+      await get().syncOngoingPanel();
     }
   },
 
@@ -337,6 +358,18 @@ export const useAppStore = create<AppState>((set, get) => ({
     } catch {
       // Ignore scheduling failures on unsupported platforms (e.g. web preview)
     }
+    get().syncOngoingPanel().catch(() => {});
+  },
+
+  syncOngoingPanel: async () => {
+    const { activeLocation, todayTimes, tomorrowTimes, settings } = get();
+    await syncOngoingNotification(
+      settings.ongoing_notification_enabled,
+      activeLocation,
+      todayTimes,
+      tomorrowTimes,
+      settings.minute_offset
+    );
   },
 
   loadMonthTimes: async (year: number, month1Based: number) => {
