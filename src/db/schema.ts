@@ -76,6 +76,12 @@ CREATE TABLE IF NOT EXISTS quran_bookmarks (
   updated_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS quran_cache (
+  surah_number INTEGER PRIMARY KEY,
+  payload_json TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS app_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL

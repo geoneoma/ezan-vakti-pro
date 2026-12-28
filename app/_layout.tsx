@@ -76,6 +76,72 @@ export default function RootLayout() {
             },
           }}
         />
+        <Stack.Screen
+          name="quran/index"
+          options={{
+            headerShown: true,
+            title: "Kur'an-ı Kerim",
+            headerStyle: { backgroundColor: palette.surface },
+            headerTintColor: palette.textPrimary,
+            headerShadowVisible: false,
+            headerTitleStyle: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 17 },
+          }}
+        />
+        <Stack.Screen
+          name="quran/[surah]"
+          options={{
+            headerShown: true,
+            title: 'Sure Okuma',
+            headerStyle: { backgroundColor: palette.surface },
+            headerTintColor: palette.textPrimary,
+            headerShadowVisible: false,
+            headerTitleStyle: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 17 },
+          }}
+        />
+        <Stack.Screen
+          name="esmaul-husna"
+          options={{
+            headerShown: true,
+            title: 'Esmaül Hüsna',
+            headerStyle: { backgroundColor: palette.surface },
+            headerTintColor: palette.textPrimary,
+            headerShadowVisible: false,
+            headerTitleStyle: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 17 },
+          }}
+        />
+        <Stack.Screen
+          name="duas"
+          options={{
+            headerShown: true,
+            title: 'Namaz Duaları & Sureler',
+            headerStyle: { backgroundColor: palette.surface },
+            headerTintColor: palette.textPrimary,
+            headerShadowVisible: false,
+            headerTitleStyle: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 17 },
+          }}
+        />
+        <Stack.Screen
+          name="zakat"
+          options={{
+            headerShown: true,
+            title: 'Zekat & Fitre Hesaplayıcı',
+            headerStyle: { backgroundColor: palette.surface },
+            headerTintColor: palette.textPrimary,
+            headerShadowVisible: false,
+            headerTitleStyle: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 17 },
+          }}
+        />
+        <Stack.Screen
+          name="mosques"
+          options={{
+            headerShown: true,
+            title: 'Yakın Camiler',
+            headerStyle: { backgroundColor: palette.surface },
+            headerTintColor: palette.textPrimary,
+            headerShadowVisible: false,
+            headerTitleStyle: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 17 },
+          }}
+        />
       </Stack>
     </SafeAreaProvider>
   );

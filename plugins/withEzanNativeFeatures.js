@@ -54,7 +54,28 @@ data class NativeDndRule(
     val minutes: Int
 )
 
+data class NativeDailyLog(
+    val dateIso: String,
+    val sabah: Int,
+    val ogle: Int,
+    val ikindi: Int,
+    val aksam: Int,
+    val yatsi: Int
+) {
+    fun isDone(key: String): Boolean = when (key) {
+        "sabah" -> sabah == 1
+        "ogle" -> ogle == 1
+        "ikindi" -> ikindi == 1
+        "aksam" -> aksam == 1
+        "yatsi" -> yatsi == 1
+        else -> false
+    }
+
+    fun completedCount(): Int = sabah + ogle + ikindi + aksam + yatsi
+}
+
 object EzanDbReader {
+    val DAILY_ORDER = listOf("sabah", "ogle", "ikindi", "aksam", "yatsi")
     val PRAYER_ORDER = listOf("imsak", "gunes", "ogle", "ikindi", "aksam", "yatsi")
     val PRAYER_LABELS = mapOf(
         "imsak" to "İmsak",
@@ -73,6 +94,20 @@ object EzanDbReader {
                 dbFile.absolutePath,
                 null,
                 SQLiteDatabase.OPEN_READONLY
+            )
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun openReadWrite(context: Context): SQLiteDatabase? {
+        return try {
+            val dbFile = File(context.filesDir, "SQLite/ezan_vakti.db")
+            if (!dbFile.exists()) return null
+            SQLiteDatabase.openDatabase(
+                dbFile.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READWRITE
             )
         } catch (_: Throwable) {
             null
@@ -205,6 +240,95 @@ object EzanDbReader {
             try { db.close() } catch (_: Throwable) {}
         }
     }
+
+    fun getDailyLog(context: Context, dateIso: String): NativeDailyLog {
+        val db = openReadOnly(context)
+            ?: return NativeDailyLog(dateIso, 0, 0, 0, 0, 0)
+        return try {
+            db.rawQuery(
+                "SELECT sabah, ogle, ikindi, aksam, yatsi FROM daily_prayer_logs WHERE date_iso = ? LIMIT 1",
+                arrayOf(dateIso)
+            ).use { cursor ->
+                if (cursor.moveToFirst()) {
+                    NativeDailyLog(
+                        dateIso = dateIso,
+                        sabah = cursor.getInt(0),
+                        ogle = cursor.getInt(1),
+                        ikindi = cursor.getInt(2),
+                        aksam = cursor.getInt(3),
+                        yatsi = cursor.getInt(4)
+                    )
+                } else {
+                    NativeDailyLog(dateIso, 0, 0, 0, 0, 0)
+                }
+            }
+        } catch (_: Throwable) {
+            NativeDailyLog(dateIso, 0, 0, 0, 0, 0)
+        } finally {
+            try { db.close() } catch (_: Throwable) {}
+        }
+    }
+
+    fun toggleDailyPrayer(context: Context, dateIso: String, prayerKey: String): NativeDailyLog {
+        if (!DAILY_ORDER.contains(prayerKey)) {
+            return getDailyLog(context, dateIso)
+        }
+        val db = openReadWrite(context) ?: return getDailyLog(context, dateIso)
+        return try {
+            val current = db.rawQuery(
+                "SELECT sabah, ogle, ikindi, aksam, yatsi FROM daily_prayer_logs WHERE date_iso = ? LIMIT 1",
+                arrayOf(dateIso)
+            ).use { cursor ->
+                if (cursor.moveToFirst()) {
+                    NativeDailyLog(
+                        dateIso = dateIso,
+                        sabah = cursor.getInt(0),
+                        ogle = cursor.getInt(1),
+                        ikindi = cursor.getInt(2),
+                        aksam = cursor.getInt(3),
+                        yatsi = cursor.getInt(4)
+                    )
+                } else {
+                    NativeDailyLog(dateIso, 0, 0, 0, 0, 0)
+                }
+            }
+
+            val updated = NativeDailyLog(
+                dateIso = dateIso,
+                sabah = if (prayerKey == "sabah") (if (current.sabah == 1) 0 else 1) else current.sabah,
+                ogle = if (prayerKey == "ogle") (if (current.ogle == 1) 0 else 1) else current.ogle,
+                ikindi = if (prayerKey == "ikindi") (if (current.ikindi == 1) 0 else 1) else current.ikindi,
+                aksam = if (prayerKey == "aksam") (if (current.aksam == 1) 0 else 1) else current.aksam,
+                yatsi = if (prayerKey == "yatsi") (if (current.yatsi == 1) 0 else 1) else current.yatsi
+            )
+
+            db.execSQL(
+                """
+                INSERT INTO daily_prayer_logs (date_iso, sabah, ogle, ikindi, aksam, yatsi)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(date_iso) DO UPDATE SET
+                    sabah = excluded.sabah,
+                    ogle = excluded.ogle,
+                    ikindi = excluded.ikindi,
+                    aksam = excluded.aksam,
+                    yatsi = excluded.yatsi
+                """.trimIndent(),
+                arrayOf(
+                    updated.dateIso,
+                    updated.sabah,
+                    updated.ogle,
+                    updated.ikindi,
+                    updated.aksam,
+                    updated.yatsi
+                )
+            )
+            updated
+        } catch (_: Throwable) {
+            NativeDailyLog(dateIso, 0, 0, 0, 0, 0)
+        } finally {
+            try { db.close() } catch (_: Throwable) {}
+        }
+    }
 }
 `;
 
@@ -233,6 +357,7 @@ data class NextPrayerSnapshot(
 
 object EzanNativeBridge {
     const val ACTION_WIDGET_REFRESH = "${PACKAGE_NAME}.ACTION_WIDGET_REFRESH"
+    const val ACTION_TOGGLE_DAILY = "${PACKAGE_NAME}.ACTION_TOGGLE_DAILY"
     const val ACTION_DND_ON = "${PACKAGE_NAME}.ACTION_DND_ON"
     const val ACTION_DND_OFF = "${PACKAGE_NAME}.ACTION_DND_OFF"
     const val EXTRA_PRAYER_KEY = "prayer_key"
@@ -240,6 +365,7 @@ object EzanNativeBridge {
 
     private const val REQ_WIDGET_REFRESH = 41001
     private const val REQ_DND_BASE = 42000
+    private const val REQ_DAILY_TOGGLE_BASE = 43001
 
     fun syncWidgetsAndDnd(context: Context) {
         try {
@@ -387,6 +513,70 @@ object EzanNativeBridge {
                 rv.setTextViewText(R.id.widget_d_next_title, "Vakitleri yüklemek için uygulamayı açın")
                 rv.setChronometer(R.id.widget_d_countdown, SystemClock.elapsedRealtime(), "--:--", false)
             }
+            mgr.updateAppWidget(widgetId, rv)
+        }
+
+        updateDailyTrackerWidgets(context)
+    }
+
+    fun updateDailyTrackerWidgets(context: Context) {
+        val mgr = AppWidgetManager.getInstance(context)
+        val ids = mgr.getAppWidgetIds(
+            ComponentName(context, DailyTrackerWidgetProvider::class.java)
+        )
+        if (ids.isEmpty()) return
+
+        val todayIso = EzanDbReader.formatIso(Calendar.getInstance())
+        val log = EzanDbReader.getDailyLog(context, todayIso)
+        val launchPi = openAppIntent(context)
+        val doneCount = log.completedCount()
+
+        val doneText = 0xFFFFFFFF.toInt()
+        val idleLabel = 0xFFA8B7C4.toInt()
+        val idleIcon = 0xFF6E8090.toInt()
+
+        val cells = listOf(
+            Triple("sabah", R.id.w_daily_sabah, Pair(R.id.w_daily_sabah_lbl, R.id.w_daily_sabah_chk)),
+            Triple("ogle", R.id.w_daily_ogle, Pair(R.id.w_daily_ogle_lbl, R.id.w_daily_ogle_chk)),
+            Triple("ikindi", R.id.w_daily_ikindi, Pair(R.id.w_daily_ikindi_lbl, R.id.w_daily_ikindi_chk)),
+            Triple("aksam", R.id.w_daily_aksam, Pair(R.id.w_daily_aksam_lbl, R.id.w_daily_aksam_chk)),
+            Triple("yatsi", R.id.w_daily_yatsi, Pair(R.id.w_daily_yatsi_lbl, R.id.w_daily_yatsi_chk))
+        )
+
+        for (widgetId in ids) {
+            val rv = RemoteViews(context.packageName, R.layout.widget_daily_tracker_4x1)
+            rv.setOnClickPendingIntent(R.id.w_daily_header, launchPi)
+            rv.setTextViewText(R.id.w_daily_count, "\$doneCount/5")
+            rv.setTextColor(
+                R.id.w_daily_count,
+                if (doneCount == 5) 0xFF2E8B6E.toInt() else 0xFFD4A853.toInt()
+            )
+
+            cells.forEachIndexed { idx, (key, containerId, textIds) ->
+                val (lblId, chkId) = textIds
+                val done = log.isDone(key)
+                rv.setInt(
+                    containerId,
+                    "setBackgroundResource",
+                    if (done) R.drawable.widget_pill_done else R.drawable.widget_pill_idle
+                )
+                rv.setTextViewText(chkId, if (done) "✓" else "○")
+                rv.setTextColor(lblId, if (done) doneText else idleLabel)
+                rv.setTextColor(chkId, if (done) doneText else idleIcon)
+
+                val toggleIntent = Intent(context, DailyTrackerWidgetProvider::class.java).apply {
+                    action = ACTION_TOGGLE_DAILY
+                    putExtra(EXTRA_PRAYER_KEY, key)
+                }
+                val togglePi = PendingIntent.getBroadcast(
+                    context,
+                    REQ_DAILY_TOGGLE_BASE + idx,
+                    toggleIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                rv.setOnClickPendingIntent(containerId, togglePi)
+            }
+
             mgr.updateAppWidget(widgetId, rv)
         }
     }
@@ -540,6 +730,42 @@ class DetailedPrayerWidgetProvider : AppWidgetProvider() {
 }
 `;
 
+const DAILY_TRACKER_PROVIDER_KT = `package ${PACKAGE_NAME}.ezan
+
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.Context
+import android.content.Intent
+import java.util.Calendar
+
+class DailyTrackerWidgetProvider : AppWidgetProvider() {
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray
+    ) {
+        EzanNativeBridge.updateDailyTrackerWidgets(context)
+    }
+
+    override fun onEnabled(context: Context) {
+        EzanNativeBridge.updateDailyTrackerWidgets(context)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == EzanNativeBridge.ACTION_TOGGLE_DAILY) {
+            val prayerKey = intent.getStringExtra(EzanNativeBridge.EXTRA_PRAYER_KEY)
+            if (!prayerKey.isNullOrBlank()) {
+                val todayIso = EzanDbReader.formatIso(Calendar.getInstance())
+                EzanDbReader.toggleDailyPrayer(context, todayIso, prayerKey)
+                EzanNativeBridge.updateDailyTrackerWidgets(context)
+            }
+            return
+        }
+        super.onReceive(context, intent)
+    }
+}
+`;
+
 const AUTO_DND_RECEIVER_KT = `package ${PACKAGE_NAME}.ezan
 
 import android.app.NotificationManager
@@ -592,6 +818,21 @@ const WIDGET_PILL_ACCENT_XML = `<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <solid android:color="#26D4A853" />
     <corners android:radius="10dp" />
+</shape>
+`;
+
+const WIDGET_PILL_DONE_XML = `<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#2E8B6E" />
+    <corners android:radius="10dp" />
+</shape>
+`;
+
+const WIDGET_PILL_IDLE_XML = `<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#1C2732" />
+    <corners android:radius="10dp" />
+    <stroke android:width="1dp" android:color="#2A3A48" />
 </shape>
 `;
 
@@ -792,6 +1033,92 @@ const WIDGET_INFO_4X2_XML = `<?xml version="1.0" encoding="utf-8"?>
     android:widgetCategory="home_screen" />
 `;
 
+const LAYOUT_DAILY_TRACKER_XML = `<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_daily_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg_dark"
+    android:orientation="vertical"
+    android:gravity="center_vertical"
+    android:paddingLeft="12dp"
+    android:paddingRight="12dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp">
+
+    <LinearLayout
+        android:id="@+id/w_daily_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:layout_marginBottom="6dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Günlük Namaz Takibi"
+            android:textColor="#A8B7C4"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/w_daily_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="0/5"
+            android:fontFamily="monospace"
+            android:textColor="#D4A853"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <LinearLayout android:id="@+id/w_daily_sabah" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginRight="4dp" android:background="@drawable/widget_pill_idle" android:gravity="center" android:orientation="vertical" android:paddingTop="5dp" android:paddingBottom="5dp">
+            <TextView android:id="@+id/w_daily_sabah_lbl" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="SAB" android:textColor="#A8B7C4" android:textSize="10sp" android:textStyle="bold" />
+            <TextView android:id="@+id/w_daily_sabah_chk" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="○" android:textColor="#6E8090" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/w_daily_ogle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginRight="4dp" android:background="@drawable/widget_pill_idle" android:gravity="center" android:orientation="vertical" android:paddingTop="5dp" android:paddingBottom="5dp">
+            <TextView android:id="@+id/w_daily_ogle_lbl" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ÖĞL" android:textColor="#A8B7C4" android:textSize="10sp" android:textStyle="bold" />
+            <TextView android:id="@+id/w_daily_ogle_chk" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="○" android:textColor="#6E8090" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/w_daily_ikindi" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginRight="4dp" android:background="@drawable/widget_pill_idle" android:gravity="center" android:orientation="vertical" android:paddingTop="5dp" android:paddingBottom="5dp">
+            <TextView android:id="@+id/w_daily_ikindi_lbl" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="İKN" android:textColor="#A8B7C4" android:textSize="10sp" android:textStyle="bold" />
+            <TextView android:id="@+id/w_daily_ikindi_chk" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="○" android:textColor="#6E8090" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/w_daily_aksam" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginRight="4dp" android:background="@drawable/widget_pill_idle" android:gravity="center" android:orientation="vertical" android:paddingTop="5dp" android:paddingBottom="5dp">
+            <TextView android:id="@+id/w_daily_aksam_lbl" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="AKŞ" android:textColor="#A8B7C4" android:textSize="10sp" android:textStyle="bold" />
+            <TextView android:id="@+id/w_daily_aksam_chk" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="○" android:textColor="#6E8090" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/w_daily_yatsi" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="@drawable/widget_pill_idle" android:gravity="center" android:orientation="vertical" android:paddingTop="5dp" android:paddingBottom="5dp">
+            <TextView android:id="@+id/w_daily_yatsi_lbl" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="YAT" android:textColor="#A8B7C4" android:textSize="10sp" android:textStyle="bold" />
+            <TextView android:id="@+id/w_daily_yatsi_chk" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="○" android:textColor="#6E8090" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
+`;
+
+const WIDGET_INFO_DAILY_4X1_XML = `<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="56dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/widget_daily_tracker_4x1"
+    android:resizeMode="horizontal"
+    android:widgetCategory="home_screen" />
+`;
+
 function writeFileEnsureDir(filePath, content) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, content, 'utf8');
@@ -814,6 +1141,10 @@ function withEzanNativeFiles(config) {
         path.join(ktDir, 'DetailedPrayerWidgetProvider.kt'),
         DETAILED_PROVIDER_KT
       );
+      writeFileEnsureDir(
+        path.join(ktDir, 'DailyTrackerWidgetProvider.kt'),
+        DAILY_TRACKER_PROVIDER_KT
+      );
       writeFileEnsureDir(path.join(ktDir, 'AutoDndReceiver.kt'), AUTO_DND_RECEIVER_KT);
       writeFileEnsureDir(path.join(ktDir, 'EzanBootReceiver.kt'), BOOT_RECEIVER_KT);
 
@@ -824,6 +1155,14 @@ function withEzanNativeFiles(config) {
         WIDGET_PILL_ACCENT_XML
       );
       writeFileEnsureDir(
+        path.join(resDir, 'drawable', 'widget_pill_done.xml'),
+        WIDGET_PILL_DONE_XML
+      );
+      writeFileEnsureDir(
+        path.join(resDir, 'drawable', 'widget_pill_idle.xml'),
+        WIDGET_PILL_IDLE_XML
+      );
+      writeFileEnsureDir(
         path.join(resDir, 'layout', 'widget_compact_4x1.xml'),
         LAYOUT_COMPACT_XML
       );
@@ -831,8 +1170,16 @@ function withEzanNativeFiles(config) {
         path.join(resDir, 'layout', 'widget_detailed_4x2.xml'),
         LAYOUT_DETAILED_XML
       );
+      writeFileEnsureDir(
+        path.join(resDir, 'layout', 'widget_daily_tracker_4x1.xml'),
+        LAYOUT_DAILY_TRACKER_XML
+      );
       writeFileEnsureDir(path.join(resDir, 'xml', 'widget_info_4x1.xml'), WIDGET_INFO_4X1_XML);
       writeFileEnsureDir(path.join(resDir, 'xml', 'widget_info_4x2.xml'), WIDGET_INFO_4X2_XML);
+      writeFileEnsureDir(
+        path.join(resDir, 'xml', 'widget_info_daily_4x1.xml'),
+        WIDGET_INFO_DAILY_4X1_XML
+      );
 
       return modConfig;
     },
@@ -897,6 +1244,30 @@ function withEzanManifestReceivers(config) {
 
     upsertReceiver(app, {
       $: {
+        'android:name': '.ezan.DailyTrackerWidgetProvider',
+        'android:exported': 'true',
+        'android:label': 'Ezan Vakti - Günlük Takip (4x1)',
+      },
+      'intent-filter': [
+        {
+          action: [
+            { $: { 'android:name': 'android.appwidget.action.APPWIDGET_UPDATE' } },
+            { $: { 'android:name': `${PACKAGE_NAME}.ACTION_TOGGLE_DAILY` } },
+          ],
+        },
+      ],
+      'meta-data': [
+        {
+          $: {
+            'android:name': 'android.appwidget.provider',
+            'android:resource': '@xml/widget_info_daily_4x1',
+          },
+        },
+      ],
+    });
+
+    upsertReceiver(app, {
+      $: {
         'android:name': '.ezan.AutoDndReceiver',
         'android:exported': 'false',
       },
@@ -913,6 +1284,7 @@ function withEzanManifestReceivers(config) {
             { $: { 'android:name': 'android.intent.action.BOOT_COMPLETED' } },
             { $: { 'android:name': 'android.intent.action.TIME_SET' } },
             { $: { 'android:name': 'android.intent.action.TIMEZONE_CHANGED' } },
+            { $: { 'android:name': 'android.intent.action.DATE_CHANGED' } },
             { $: { 'android:name': `${PACKAGE_NAME}.ACTION_WIDGET_REFRESH` } },
           ],
         },

@@ -46,7 +46,7 @@ jobs:
         run: npx tsc --noEmit
 
       - name: Run unit tests
-        run: node --test tests/prayerMath.test.ts tests/qiblaMath.test.ts tests/hijriCalendar.test.ts
+        run: node --test tests/prayerMath.test.ts tests/qiblaMath.test.ts tests/hijriCalendar.test.ts tests/zakatMath.test.ts tests/faz3Data.test.ts
 
       - name: Expo Prebuild (Android)
         run: npx expo prebuild --platform android --clean --non-interactive

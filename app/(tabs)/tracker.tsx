@@ -1,8 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  AppState,
   Modal,
   Pressable,
   ScrollView,
@@ -102,6 +104,23 @@ export default function TrackerScreen() {
 
   useEffect(() => {
     loadDaily();
+  }, [loadDaily]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadDaily();
+      loadKaza();
+      loadDhikrs();
+    }, [loadDaily, loadKaza, loadDhikrs])
+  );
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        loadDaily();
+      }
+    });
+    return () => sub.remove();
   }, [loadDaily]);
 
   const activeDhikr = useMemo(

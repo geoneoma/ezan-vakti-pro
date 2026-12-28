@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CityPickerModal } from '../../src/components/CityPickerModal';
+import { exportBackupJson, importBackupJson } from '../../src/services/backupService';
 import {
   NOTIFICATION_CHANNELS,
   openBatteryOptimizationSettings,
@@ -50,6 +51,7 @@ export default function SettingsScreen() {
   const [expandedKey, setExpandedKey] = useState<PrayerKey | null>('imsak');
   const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [testBusy, setTestBusy] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
 
   const activeLocation = useAppStore((s) => s.activeLocation);
   const alarmRules = useAppStore((s) => s.alarmRules);
@@ -66,6 +68,33 @@ export default function SettingsScreen() {
   const setThemeMode = useAppStore((s) => s.setThemeMode);
   const refreshPrayerTimes = useAppStore((s) => s.refreshPrayerTimes);
   const requestPermissionsAndReschedule = useAppStore((s) => s.requestPermissionsAndReschedule);
+  const bootstrap = useAppStore((s) => s.bootstrap);
+
+  const handleExportBackup = async () => {
+    setBackupBusy(true);
+    try {
+      await exportBackupJson();
+    } catch (err) {
+      Alert.alert('Yedekleme Hatası', err instanceof Error ? err.message : 'Yedek oluşturulamadı.');
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleImportBackup = async () => {
+    setBackupBusy(true);
+    try {
+      const res = await importBackupJson();
+      if (res.restored) {
+        await bootstrap();
+        Alert.alert('Yedek Geri Yüklendi', res.summary);
+      }
+    } catch (err) {
+      Alert.alert('Geri Yükleme Hatası', err instanceof Error ? err.message : 'Yedek okunamadı.');
+    } finally {
+      setBackupBusy(false);
+    }
+  };
 
   const handlePreview = async (key: string, soundType: SoundType | 'pre_alert', uri?: string | null) => {
     if (playingKey === key) {
@@ -694,11 +723,13 @@ export default function SettingsScreen() {
             <Ionicons name="grid-outline" size={20} color={palette.accent} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>
-                Ana Ekran Widget’ları (4x1 & 4x2)
+                Ana Ekran Widget’ları (3 Widget)
               </Text>
               <Text style={[styles.rowSub, { color: palette.textSecondary, marginTop: 2 }]}>
-                Ana ekranda boş bir alana basılı tutun → Widget’lar → Ezan Vakti (4x1 kompakt veya
-                4x2 detaylı canlı geri sayımlı widget).
+                Ana ekranda boş alana basılı tutun → Widget’lar → Ezan Vakti:
+                {'\n'}• Kompakt Vakit Sayacı (4x1)
+                {'\n'}• Detaylı 6 Vakit Tablosu (4x2)
+                {'\n'}• İnteraktif Günlük Namaz Takibi (4x1)
               </Text>
             </View>
           </View>
@@ -775,10 +806,33 @@ export default function SettingsScreen() {
               {syncStatus === 'syncing' ? 'Güncelleniyor...' : '2 Aylık Vakitleri Yenile'}
             </Text>
           </Pressable>
+
+          <View style={[styles.actionBtnRow, { paddingHorizontal: 0, paddingBottom: 0, marginTop: 10 }]}>
+            <Pressable
+              onPress={handleExportBackup}
+              disabled={backupBusy}
+              style={[styles.secondaryBtn, { backgroundColor: palette.surfaceElevated, borderColor: palette.border }]}
+            >
+              <Ionicons name="share-outline" size={16} color={palette.accent} />
+              <Text style={[styles.secondaryBtnText, { color: palette.textPrimary }]}>
+                JSON Yedekle
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={handleImportBackup}
+              disabled={backupBusy}
+              style={[styles.secondaryBtn, { backgroundColor: palette.surfaceElevated, borderColor: palette.border }]}
+            >
+              <Ionicons name="download-outline" size={16} color={palette.emerald} />
+              <Text style={[styles.secondaryBtnText, { color: palette.textPrimary }]}>
+                Geri Yükle
+              </Text>
+            </Pressable>
+          </View>
         </View>
 
         <Text style={[styles.versionText, { color: palette.textMuted }]}>
-          Ezan Vakti v1.1.0 • Reklamsız & Çevrimdışı • Faz 2
+          Ezan Vakti v1.2.0 • Reklamsız & Çevrimdışı • Faz 3
         </Text>
       </ScrollView>
 

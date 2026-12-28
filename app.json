@@ -63,12 +63,15 @@
         "expo-build-properties",
         {
           "android": {
-            "buildArchs": ["arm64-v8a"]
+            "buildArchs": [
+              "arm64-v8a"
+            ]
           }
         }
       ],
       "./plugins/withReleaseSigning",
-      "./plugins/withEzanNativeFeatures"
+      "./plugins/withEzanNativeFeatures",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": false
